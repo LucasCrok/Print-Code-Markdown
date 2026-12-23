@@ -48,6 +48,7 @@ def stylesheet(p):
     QPushButton#primary:focus {{ border:2px solid #aa9dff; }}
     QPushButton#primary:disabled {{ background:{p.scroll}; color:{p.panel}; }}
     QPushButton:disabled {{ color:{p.muted}; }}
+    QPushButton#quick {{ padding:0 10px; font-size:13px; }}
     QPushButton#tool {{ padding:0; border:0; background:transparent; }}
     QPushButton#tool:hover, QPushButton#tool:focus {{ background:{p.hover}; }}
     QFrame#tabs {{ background:{p.shade}; border-radius:8px; }}

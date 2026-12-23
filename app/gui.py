@@ -7,14 +7,14 @@ from pathlib import Path
 from PySide6.QtCore import QIODevice, QSaveFile, QSettings, QSize, Qt, QThread, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QShortcut, QTextOption
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QHBoxLayout,
+    QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QSplitter,
     QStackedWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from . import document
 from .art import Controls, icon, illustration
-from .document import Document, Project
-from .exporter import parse_extensions
+from .exporter import estimate_tokens, parse_extensions
 from .theme import palette, stylesheet
 
 
@@ -66,7 +66,7 @@ class Scan(QThread):
 
     def run(self):
         try:
-            self.project = Project(self.path)
+            self.project = document.Project(self.path)
             self.project.scan(self.use_git)
         except Exception as exc:
             if self.project:
@@ -223,16 +223,26 @@ class Window(QWidget):
         self.all = SelectAll("Select all")
         self.all.clicked.connect(self.toggle_all)
         top.addSpacing(4)
-        top.addWidget(self.all)
+        columns = box()
+        columns.addWidget(self.all)
+        columns.addStretch()
+        tokens = label("Tokens", "hint")
+        tokens.setToolTip("About one token per four characters, including each file’s Markdown heading and fences")
+        columns.addWidget(tokens)
+        top.addLayout(columns)
         layout.addLayout(top)
         layout.addWidget(divider())
         self.tree = QTreeWidget()
+        self.tree.setHeaderLabels(["File", "Estimated tokens"])
         self.tree.setHeaderHidden(True)
         self.tree.setIndentation(18)
         self.tree.setIconSize(QSize(16, 16))
         self.tree.setUniformRowHeights(True)
         self.tree.setHorizontalScrollMode(QTreeWidget.ScrollMode.ScrollPerPixel)
-        self.tree.header().setStretchLastSection(True)
+        header = self.tree.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
         self.tree.itemChanged.connect(self.selection_changed)
         tree_layout = box(padding=(7, 6, 8, 6))
         tree_layout.addWidget(self.tree)
@@ -290,9 +300,12 @@ class Window(QWidget):
             row.addWidget(value)
             row.addSpacing(8)
         row.addStretch()
+        self.quick_save = self.button(" output.txt", "disk", self.save_output, "quick",
+                                      f"Quick save · Replaces {document.QUICK_SAVE_PATH}", 42)
         self.save_as = self.button(" Save as…", "save", self.save, tip="Save as (Ctrl+S)", height=42)
         self.copy_md = self.button(" Copy Markdown", "copy", self.copy, "primary",
                                    "Copy Markdown (Ctrl+Shift+C)", 42)
+        row.addWidget(self.quick_save)
         row.addWidget(self.save_as)
         row.addWidget(self.copy_md)
         return footer
@@ -317,6 +330,10 @@ class Window(QWidget):
             button.setIcon(icon(glyph, color))
         for glyph, symbol, _ in self.stats:
             symbol.setPixmap(icon(glyph, p.muted).pixmap(18))
+        self.tree.blockSignals(True)
+        for _, item in self.rows:
+            item.setForeground(1, QColor(p.muted))
+        self.tree.blockSignals(False)
         for field, glyph in ((self.search, "search"), (self.ext, "code")):
             if not hasattr(field, "symbol"):
                 field.symbol = field.addAction(icon(glyph), QLineEdit.ActionPosition.LeadingPosition)
@@ -373,6 +390,8 @@ class Window(QWidget):
             self.ext.clear()
             self.search.clear()
         parents = {Path(): self.tree.invisibleRootItem()}
+        token_width = 56
+        metrics = self.tree.fontMetrics()
         for entry in self.project.entries:
             path = entry.path
             parent = Path()
@@ -385,12 +404,18 @@ class Window(QWidget):
                     folder.setCheckState(0, CHECKED)
                     parents[child] = folder
                 parent = child
-            item = QTreeWidgetItem(parents[parent], [path.name])
+            tokens = f"~{estimate_tokens(entry.characters):,}"
+            token_width = max(token_width, metrics.horizontalAdvance(tokens) + 18)
+            item = QTreeWidgetItem(parents[parent], [path.name, tokens])
+            item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            item.setForeground(1, QColor(self.colors.muted))
+            item.setToolTip(1, f"{tokens} tokens including the file heading and code fences")
             is_code = path.suffix.lower() in {".js", ".css", ".py", ".ts", ".jsx", ".tsx", ".html", ".rs", ".cs"}
             item.setIcon(0, icon("code", "#289e99", 16) if is_code else icon("file", "#8891ad", 16))
             item.setCheckState(0, previous.get(path, CHECKED))
             item.setToolTip(0, path.as_posix())
             self.rows.append((entry, item))
+        self.tree.setColumnWidth(1, token_width)
         self.tree.expandToDepth(0)
         self.tree.blockSignals(False)
         self.filter_files()
@@ -424,6 +449,7 @@ class Window(QWidget):
         self.selection_changed()
 
     def selection_changed(self):
+        self.quick_save.setEnabled(False)
         self.save_as.setEnabled(False)
         self.copy_md.setEnabled(False)
         self.update_timer.start()
@@ -439,13 +465,14 @@ class Window(QWidget):
         self.all.setText("Select all" if len(visible) == len(self.rows) else "Select all matches")
         self.all.setCheckState(UNCHECKED if not selected else CHECKED if len(selected) == len(visible)
                                else Qt.CheckState.PartiallyChecked)
-        self.document = doc = Document(self.project, selected)
-        tokens = (doc.characters + 3) // 4
+        self.document = doc = document.Document(self.project, selected)
+        tokens = estimate_tokens(doc.characters)
         for (_, _, value), text in zip(self.stats, (
             f"{len(selected):,} file{'s' if len(selected) != 1 else ''}",
             f"{doc.lines:,} line{'s' if doc.lines != 1 else ''}", f"~{tokens:,} tokens",
         )):
             value.setText(text)
+        self.quick_save.setEnabled(bool(selected))
         self.save_as.setEnabled(bool(selected))
         self.copy_md.setEnabled(bool(selected))
         self.show_preview()
@@ -474,6 +501,7 @@ class Window(QWidget):
         self.message_timer.stop()
         self.copy_md.setText(" Copy Markdown")
         self.copy_md.setIcon(icon("copy"))
+        self.quick_save.setIcon(icon("disk", self.colors.text))
         self.save_as.setText(" Save as…")
 
     def ready(self):
@@ -493,9 +521,17 @@ class Window(QWidget):
             return
         destination, _ = QFileDialog.getSaveFileName(
             self, "Save Markdown", "output.md", "Markdown (*.md);;Text (*.txt);;All files (*)")
-        if not destination:
-            return
-        target = QSaveFile(destination)
+        if destination and self.write_document(destination):
+            self.save_as.setText(" Saved")
+            self.message_timer.start()
+
+    def save_output(self):
+        if self.ready() and self.write_document(document.QUICK_SAVE_PATH):
+            self.quick_save.setIcon(icon("check", self.colors.green))
+            self.message_timer.start()
+
+    def write_document(self, destination):
+        target = QSaveFile(str(destination))
         if target.open(QIODevice.OpenModeFlag.WriteOnly):
             for chunk in self.document.chunks():
                 data = chunk.encode("utf-8")
@@ -504,10 +540,9 @@ class Window(QWidget):
                     break
             else:
                 if target.commit():
-                    self.save_as.setText(" Saved")
-                    self.message_timer.start()
-                    return
+                    return True
         QMessageBox.warning(self, "Could not save file", target.errorString())
+        return False
 
     def dragEnterEvent(self, event):
         urls = event.mimeData().urls()

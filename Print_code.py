@@ -5,7 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from app.exporter import export, parse_extensions
+from app.exporter import estimate_tokens, export, parse_extensions
 
 
 def get_options() -> tuple[Path, set[str], bool]:
@@ -63,7 +63,7 @@ def main() -> int:
 
     print(f"\nFiles included: {stats.included:,} | Skipped: {stats.skipped:,} | "
           f"Excluded folders: {stats.excluded_dirs:,}")
-    print(f"Source lines: {stats.lines:,} | Estimated tokens: {(stats.characters + 3) // 4:,} "
+    print(f"Source lines: {stats.lines:,} | Estimated tokens: {estimate_tokens(stats.characters):,} "
           "(~4 characters per token)")
     if not stats.included:
         print("No matching text files. Check the extensions and ignore rules. Output left unchanged.")

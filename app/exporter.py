@@ -50,6 +50,11 @@ class Summary:
     characters: int = 0
 
 
+def estimate_tokens(characters: int) -> int:
+    """Approximate one token per four characters, rounded up."""
+    return (characters + 3) // 4
+
+
 def parse_extensions(raw: str) -> set[str]:
     parts = raw.replace(",", " ").lower().split()
     if "*" in parts or "*.*" in parts:

@@ -85,6 +85,45 @@ class DesktopTests(unittest.TestCase):
         w.update_document()
         self.assertEqual([e.path.name for e in w.document.entries], ["main.py"])
 
+    def test_file_token_estimates_follow_snapshot(self):
+        w = self.win
+        self.assertEqual(w.tree.topLevelItem(0).text(1), "")
+        for entry, item in w.rows:
+            length = len(w.project.read(entry))
+            self.assertEqual(item.text(1), f"~{(length + 3) // 4:,}")
+        w.rows[0][1].setCheckState(0, self.gui.UNCHECKED)
+        (self.root / "src/main.py").write_text("x" * 8000, encoding="utf-8")
+        w.reload()
+        self.wait_for_scan()
+        entry, item = w.rows[0]
+        self.assertEqual(item.checkState(0), self.gui.UNCHECKED)
+        self.assertEqual(item.text(1), f"~{(entry.characters + 3) // 4:,}")
+        self.assertTrue(item.text(1).startswith("~2,"))
+
+    def test_quick_save_replaces_only_the_default_output(self):
+        w = self.win
+        target = self.root / "output.txt"
+        target.write_text("previous export", encoding="utf-8")
+        with patch.object(self.gui.document, "QUICK_SAVE_PATH", target), \
+                patch.object(self.gui.QFileDialog, "getSaveFileName") as dialog:
+            w.ignore.setChecked(False)
+            w.reload()
+            self.wait_for_scan()
+            self.assertNotIn(Path("output.txt"), [e.path for e in w.document.entries])
+            w.ext.setText("py")
+            w.rows[1][1].setCheckState(0, self.gui.UNCHECKED)
+            w.update_document()
+            self.assertEqual([e.path.name for e in w.document.entries], ["main.py"])
+            w.quick_save.click()
+            expected = "".join(w.document.chunks()).encode()
+            self.assertEqual(target.read_bytes(), expected)
+            w.rows[0][1].setCheckState(0, self.gui.UNCHECKED)
+            w.update_document()
+            self.assertFalse(w.quick_save.isEnabled())
+            w.quick_save.click()
+            self.assertEqual(target.read_bytes(), expected)
+            dialog.assert_not_called()
+
     def test_short_preview_keeps_full_export(self):
         w = self.win
         w.ext.setText("md")

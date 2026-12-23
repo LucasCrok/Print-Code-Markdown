@@ -13,7 +13,9 @@ On Windows, install [Python](https://www.python.org/downloads/) 3.10 or newer an
 1. Choose **Open folder** or drag a folder into the window.
 2. Check files or entire folders. Typing a path or extensions such as `py md` narrows the export to matching checked files. Clear the fields to restore your selection.
 3. Switch between **Preview** and **Raw** to review the formatted document or Markdown source. Large previews are shortened. The file count and approximate token count cover the entire selection.
-4. Choose **Copy Markdown** or **Save as** to write a Markdown or text file. Nothing is written to your project automatically.
+4. Choose **Copy Markdown** or **Save as** to pick a destination. For a one-click export, click **output.txt**. This replaces `output.txt` beside `Studio.bat` without asking for a filename. Hover over the button to see the full path.
+
+The **Tokens** column estimates each file's size at about four characters per token, including its Markdown heading and code fences. The footer counts the selected files and the directory tree together.
 
 The app reads a snapshot of your files when you open a folder. Press **F5** to pick up edits on disk. Other shortcuts include **Ctrl+O** to open, **Ctrl+F** to filter, **Ctrl+Shift+C** to copy, and **Ctrl+S** to save.
 

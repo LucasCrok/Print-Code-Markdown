@@ -12,6 +12,9 @@ from pygments.util import ClassNotFound
 from . import exporter
 
 
+QUICK_SAVE_PATH = Path(__file__).resolve().parents[1] / "output.txt"
+
+
 @dataclass
 class Entry:
     path: Path
@@ -30,8 +33,7 @@ class Project:
 
     def scan(self, use_git):
         self.use_git = use_git
-        output = Path.cwd().resolve() / "output.txt"
-        paths = exporter.project_paths(self.root, output, set(), use_git, self.stats)
+        paths = exporter.project_paths(self.root, QUICK_SAVE_PATH, set(), use_git, self.stats)
         for path in paths:
             text = exporter.read_source(path)
             if not text:
