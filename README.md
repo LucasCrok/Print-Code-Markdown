@@ -2,17 +2,27 @@
 
 Bundle a project into one Markdown file for code reviews, documentation, or an AI chat. The file starts with a directory tree, then shows each file's path and source in a language-tagged code block.
 
-**[Download ZIP](https://github.com/LucasCrok/Print-Code-Markdown/archive/refs/heads/main.zip)** · [Example output](#example-output) · [Command line](#command-line)
+**[Download ZIP](https://github.com/LucasCrok/Print-Code-Markdown/archive/refs/heads/main.zip)** · [Desktop app](#desktop-app) · [Example output](#example-output) · [Command line](#command-line)
 
-## Quick start on Windows
+## Desktop app
 
-1. Install [Python](https://www.python.org/downloads/) 3.9 or newer if you need it. No extra Python packages are required.
-2. Extract the ZIP. Keep `Print.bat` and `Print_code.py` together in a folder you can write to.
-3. **Drag your project folder onto `Print.bat`** or double-click the launcher and paste the folder path.
-4. Type the extensions you want, such as `py md`, or press **Enter** for all eligible text files. If Git is available, press **Enter** again to respect `.gitignore`.
-5. Open **`output.txt`** beside `Print.bat`. Copy the contents into a Markdown editor or chat, or save a copy with a `.md` extension to preview it.
+On Windows, install [Python](https://www.python.org/downloads/) 3.10 or newer and extract the entire ZIP to a writable folder. **Double-click `Studio.bat`** or drop a project folder onto it. The first launch needs an internet connection to install PySide6 Essentials and Pygments in a local `.venv`. After setup you can work offline.
 
-Each successful run replaces `output.txt`. If a run fails or finds no matching files, your previous export stays in place. File counts, source lines, and the rough token estimate appear only in the terminal.
+![Print Code Markdown in dark mode with three files selected and a highlighted preview](docs/studio.png)
+
+1. Choose **Open folder** or drag a folder into the window.
+2. Check files or entire folders. Typing a path or extensions such as `py md` narrows the export to matching checked files. Clear the fields to restore your selection.
+3. Switch between **Preview** and **Raw** to review the formatted document or Markdown source. Large previews are shortened. The file count and approximate token count cover the entire selection.
+4. Choose **Copy Markdown** or **Save as** to write a Markdown or text file. Nothing is written to your project automatically.
+
+The app reads a snapshot of your files when you open a folder. Press **F5** to pick up edits on disk. Other shortcuts include **Ctrl+O** to open, **Ctrl+F** to filter, **Ctrl+Shift+C** to copy, and **Ctrl+S** to save.
+
+To run the desktop app manually, use a Python environment with the desktop dependencies installed. On macOS or Linux, use `python3` if needed.
+
+```sh
+python -m pip install -r requirements.txt
+python -m app.gui
+```
 
 > [!IMPORTANT]
 > **Review the export before sharing it.** The filters skip common credential files and files with recognized private key headers. Passwords and tokens embedded in source code can still appear.
@@ -55,7 +65,9 @@ Imports, comments, indentation, and blank lines stay in place. When a file alrea
 
 ## Command line
 
-Run these commands from the extracted folder. On macOS or Linux, use `python3` if needed.
+The terminal version runs on Python 3.9 or newer without extra packages. On Windows, double-click **`Print.bat`** or drop a project folder onto it. Enter extensions such as `py md`, or press **Enter** to include all eligible text files. The launcher writes `output.txt` beside `Print.bat`.
+
+To run from a terminal, use these commands from the extracted folder.
 
 ```sh
 # Walk through the prompts
@@ -68,7 +80,7 @@ python Print_code.py "../My Project"
 python Print_code.py "../My Project" -e py md
 ```
 
-The Python command writes `output.txt` in the **current working directory**. Give the folder path before the options.
+The Python command writes `output.txt` in the **current working directory**. Give the folder path before the options. Each successful run replaces `output.txt`. If a run fails or finds no matching files, your previous export stays in place. The summary appears only in the terminal.
 
 | Option | What it does |
 | --- | --- |
@@ -84,11 +96,13 @@ The Python command writes `output.txt` in the **current working directory**. Giv
 - **Other unsuitable inputs** including empty files, binary data, non-UTF-8 files, symlinks, Windows junctions, and the destination file itself.
 - **Ignored paths** when [Git](https://git-scm.com/downloads) is installed and `.gitignore` support is enabled. Rules inside the selected folder and its subfolders apply, including negations such as `!keep.log`. The folder doesn't need to be a Git repository.
 
-Only included files appear in the tree. If something is missing, try clearing the extension filter and checking the [built-in exclusions](Print_code.py).
+Only included files appear in the tree. If something is missing, try clearing the extension filter and checking the [built-in exclusions](app/exporter.py).
 
 ## Development
 
-Run the test suite from the repository root.
+[`app/gui.py`](app/gui.py) builds the desktop window. [`Print_code.py`](Print_code.py) handles terminal prompts and command-line options. Both share the filters and Markdown formatting in [`app/exporter.py`](app/exporter.py).
+
+Run the test suite from the repository root. Desktop tests run offscreen and are skipped if the desktop packages are missing.
 
 ```sh
 python -m unittest -v

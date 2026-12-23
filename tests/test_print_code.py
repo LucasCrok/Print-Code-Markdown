@@ -7,7 +7,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import Print_code as printer
+from app import exporter
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = ROOT / "Print_code.py"
 
 
 class ExportTests(unittest.TestCase):
@@ -24,7 +28,7 @@ class ExportTests(unittest.TestCase):
         return path
 
     def export(self, extensions="", gitignore=False):
-        stats = printer.export(self.root, self.output, printer.parse_extensions(extensions), gitignore)
+        stats = exporter.export(self.root, self.output, exporter.parse_extensions(extensions), gitignore)
         text = self.output.read_bytes().decode("utf-8")
         self.assertEqual(len(text), stats.characters)
         return stats, text
@@ -84,20 +88,20 @@ class ExportTests(unittest.TestCase):
     def test_failed_or_empty_export_preserves_previous_output(self):
         self.add("output.txt", "previous")
         self.add("app.py")
-        stats = printer.export(self.root, self.output, {".js"}, False)
+        stats = exporter.export(self.root, self.output, {".js"}, False)
         self.assertEqual(stats.included, 0)
         with self.assertRaises(FileNotFoundError):
-            printer.export(self.root / "missing", self.output, set(), False)
-        with patch("Print_code.shutil.copyfileobj", side_effect=OSError("disk full")):
+            exporter.export(self.root / "missing", self.output, set(), False)
+        with patch("app.exporter.shutil.copyfileobj", side_effect=OSError("disk full")):
             with self.assertRaises(OSError):
-                printer.export(self.root, self.output, set(), False)
+                exporter.export(self.root, self.output, set(), False)
         self.assertEqual(self.output.read_text(), "previous")
         self.assertEqual(set(self.root.iterdir()), {self.output, self.root / "app.py"})
 
     def test_summary_is_console_only(self):
         self.add("app_main.py")
         result = subprocess.run(
-            [sys.executable, "-X", "utf8", printer.__file__], cwd=self.root,
+            [sys.executable, "-X", "utf8", CLI], cwd=self.root,
             input=f'"{self.root}"\npy\nn\n', encoding="utf-8", capture_output=True, check=True,
         )
         self.assertIn("Files included: 1", result.stdout)
@@ -111,7 +115,7 @@ class ExportTests(unittest.TestCase):
         self.add("My Project/app.spec.ts")
         self.add("My Project/app.ts")
         subprocess.run(
-            [sys.executable, printer.__file__, "My Project", "-e", "*.PY", ".spec.ts", "--no-gitignore"],
+            [sys.executable, CLI, "My Project", "-e", "*.PY", ".spec.ts", "--no-gitignore"],
             cwd=self.root, stdin=subprocess.DEVNULL, capture_output=True, check=True,
         )
         text = self.output.read_text(encoding="utf-8")
@@ -122,7 +126,7 @@ class ExportTests(unittest.TestCase):
     def test_retry_invalid_path_without_git(self):
         self.add("src/main.py")
         result = subprocess.run(
-            [sys.executable, "-X", "utf8", printer.__file__], cwd=self.root,
+            [sys.executable, "-X", "utf8", CLI], cwd=self.root,
             input="missing\nsrc\n*.py\n", encoding="utf-8", capture_output=True, check=True,
             env={**os.environ, "PATH": ""},
         )
@@ -134,8 +138,9 @@ class ExportTests(unittest.TestCase):
     def test_drop_folder_on_launcher(self):
         tool = self.root / "tool folder"
         tool.mkdir()
-        for name in ("Print.bat", "Print_code.py"):
-            shutil.copyfile(Path(printer.__file__).with_name(name), tool / name)
+        shutil.copy(ROOT / "Print.bat", tool)
+        shutil.copy(CLI, tool)
+        shutil.copytree(ROOT / "app", tool / "app", ignore=shutil.ignore_patterns("__pycache__"))
         self.add("My Project/main.py")
         self.add("My Project/notes.md")
         subprocess.run(
